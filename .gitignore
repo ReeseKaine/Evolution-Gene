@@ -1,0 +1,21 @@
+# Never upload the game's files or anything made from them (see the README).
+Media/
+*.xex
+*.bin
+*.bin.gz
+*.sdat
+*.wma
+# the tables made from your own copy of the game (tools/*.py)
+src/game/shot_tables.h
+src/game/hit_tables.h
+src/game/help_tables.h
+# third-party libraries (see the README) and builds
+third_party/
+build/
+*.o
+*.d
+*.exe
+*.dll
+__pycache__/
+# release packages (uploaded as GitHub releases, not as source)
+releases/
