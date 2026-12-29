@@ -1,0 +1,42 @@
+# Windows build (MinGW-w64 cross compiler from WSL/Linux): make -f Makefile.win -j8
+# Output: ../build/win/Evolution-Gene/ (Evolution-Gene.exe + SDL3.dll + FFmpeg's four DLLs, LGPL 2.1). Local only until a release
+# is packaged by the user: the program reads the game's data from the player's own copy.
+B ?= ../build/win
+PKG := $(B)/Evolution-Gene
+CROSS ?= x86_64-w64-mingw32-
+CXX := $(CROSS)g++
+CC := $(CROSS)gcc
+SDL := third_party/sdl3-win
+FF := third_party/ffmpeg-win
+ZLIB := third_party/zlib
+
+CXXFLAGS ?= -std=gnu++20 -O2 -g0 -Wall -Wextra -Isrc -I$(SDL)/include -I$(FF)/include -I$(ZLIB) -MMD -MP
+LDFLAGS ?= -static -static-libgcc -static-libstdc++ -mwindows -s
+
+SRC := $(wildcard src/*/*.cpp)
+ZSRC := adler32 compress crc32 deflate infback inffast inflate inftrees trees uncompr zutil
+OBJ := $(patsubst src/%.cpp,$(B)/obj/%.o,$(SRC)) $(patsubst %,$(B)/zlib/%.o,$(ZSRC)) $(B)/obj/icon.o
+
+all: $(PKG)/Evolution-Gene.exe
+
+$(PKG)/Evolution-Gene.exe: $(OBJ)
+	@mkdir -p $(PKG)
+	$(CXX) $(OBJ) $(SDL)/lib/libSDL3.dll.a $(FF)/lib/libavformat.dll.a $(FF)/lib/libavcodec.dll.a $(FF)/lib/libswresample.dll.a $(FF)/lib/libavutil.dll.a $(LDFLAGS) -o $@
+	cp $(SDL)/bin/SDL3.dll $(FF)/bin/*.dll $(PKG)/
+	mkdir -p $(PKG)/licenses
+	cp $(FF)/COPYING.LGPLv2.1 $(FF)/FFMPEG-NOTICE.txt $(PKG)/licenses/
+	cp $(SDL)/share/licenses/SDL3/LICENSE.txt $(PKG)/licenses/SDL3-LICENSE.txt 2>/dev/null || true
+
+$(B)/obj/%.o: src/%.cpp
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) -c $< -o $@
+
+$(B)/obj/icon.o: res/evolution-gene.rc res/evolution-gene.ico
+	@mkdir -p $(dir $@)
+	$(CROSS)windres -I res $< -O coff -o $@
+
+$(B)/zlib/%.o: $(ZLIB)/%.c
+	@mkdir -p $(dir $@)
+	$(CC) -O2 -w -c $< -o $@
+
+-include $(OBJ:.o=.d)
