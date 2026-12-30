@@ -40,4 +40,9 @@ struct StageSystems {
 
 void update_stage(Stage& s, EnemyContext& c, const StageFrameInputs& in, StageSystems* sys = nullptr);
 
+// the original's enemies read the stage's scroll and layers through player +0x1B4 (= stage +0x4C); the
+// port's player holds a copy (drift, fx_*, bunker_tiles): in before the movers, the scroll speeds back after
+void scroll_to_player(const Stage& s, PlayerGuess& p);
+void scroll_from_player(Stage& s, const PlayerGuess& p);
+
 }  // namespace game
