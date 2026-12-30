@@ -9,6 +9,7 @@ CC := $(CROSS)gcc
 SDL := third_party/sdl3-win
 FF := third_party/ffmpeg-win
 ZLIB := third_party/zlib
+VERSION := $(shell cat VERSION)
 
 CXXFLAGS ?= -std=gnu++20 -O2 -g0 -Wall -Wextra -Isrc -I$(SDL)/include -I$(FF)/include -I$(ZLIB) -MMD -MP
 LDFLAGS ?= -static -static-libgcc -static-libstdc++ -mwindows -s
@@ -31,9 +32,15 @@ $(B)/obj/%.o: src/%.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
-$(B)/obj/icon.o: res/evolution-gene.rc res/evolution-gene.ico
+$(B)/obj/version.h: VERSION
 	@mkdir -p $(dir $@)
-	$(CROSS)windres -I res $< -O coff -o $@
+	printf '#define EG_VERSION_STR "%s"\n#define EG_VERSION_NUM %s,0\n' "$(VERSION)" "$(subst .,$(comma),$(VERSION))" > $@
+
+comma := ,
+
+$(B)/obj/icon.o: res/evolution-gene.rc res/evolution-gene.ico $(B)/obj/version.h
+	@mkdir -p $(dir $@)
+	$(CROSS)windres -I res -I $(B)/obj $< -O coff -o $@
 
 $(B)/zlib/%.o: $(ZLIB)/%.c
 	@mkdir -p $(dir $@)

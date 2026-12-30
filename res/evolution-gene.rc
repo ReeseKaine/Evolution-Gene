@@ -1,2 +1,27 @@
-// The program icon (Explorer, shortcuts, the taskbar)
+// The program icon (Explorer, shortcuts, the taskbar) and its version (Properties -> Details).
+// version.h is made by Makefile.win from the VERSION file.
+#include "version.h"
 1 ICON "evolution-gene.ico"
+
+1 VERSIONINFO
+FILEVERSION EG_VERSION_NUM
+PRODUCTVERSION EG_VERSION_NUM
+FILEOS 0x40004
+FILETYPE 1
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "FileDescription", "Evolution Gene"
+      VALUE "ProductName", "Evolution Gene"
+      VALUE "FileVersion", EG_VERSION_STR
+      VALUE "ProductVersion", EG_VERSION_STR
+      VALUE "OriginalFilename", "Evolution-Gene.exe"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

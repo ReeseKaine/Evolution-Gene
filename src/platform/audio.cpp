@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 extern "C" {
 #include <libavcodec/avcodec.h>
@@ -24,7 +25,7 @@ const float kFxVolume[83] = {
     0.75f, 0.75f, 0.5f};
 
 // 0x825401E8: music id -> Media/BGM file (all loop; volume 0.4, a few 0.38 / 0.45)
-struct Track { int32_t id; const char* name; float vol; };
+struct Track { int32_t id; const char* name; float vol; bool once = false; };
 const Track kTracks[] = {
     {0, "BGM001_MIX_A", 0.4f}, {1, "BGM001_MIX_B", 0.4f}, {2, "BGM001_MIX_C", 0.4f}, {24, "BGM001_MIX_D", 0.4f}, {25, "BGM001_MIX_E", 0.4f},
     {3, "BGM002_MIX_A", 0.4f}, {4, "BGM002_MIX_B", 0.4f}, {5, "BGM002_MIX_C", 0.4f}, {26, "BGM002_MIX_D", 0.4f}, {27, "BGM002_MIX_E", 0.4f},
@@ -183,6 +184,7 @@ bool Audio::load_effects(const std::vector<uint8_t>& bin, std::string* err) {
         uint32_t fmt = be32(e + 4), po = be32(e + 8), pl = be32(e + 12);
         if ((fmt & 3) != 1) continue;   // (all of the game's are XMA)
         Wave& w = waves_[k];
+        w.loop_region = be32(e + 20) != 0;   // the entry's loop region (start, length): only these waves loop
         w.channels = int32_t((fmt >> 2) & 7);
         w.rate = int32_t((fmt >> 5) & 0x3FFFF);
         if (!decode_xma(wb + data + po, pl, w.rate, w.channels, w.pcm)) return fail("XMA decoder missing");
@@ -207,6 +209,11 @@ bool Audio::load_effects(const std::vector<uint8_t>& bin, std::string* err) {
                 if (s[i] == 0x0C && s[i + 3] == 0) { q.wave = be16(s + i + 1); q.loop = s[i + 4] == 0xFF; break; }
         }
         if (q.wave >= int32_t(waves_.size())) q.wave = -1;
+        // every play-wave event says 0xFF ("for ever"); XACT repeats only a wave with a loop region
+        // (cues 7, 49, 50, 54, 67, 68, 73, 78). The others play once (27, 32, 78 and 79 go to the music instead).
+        if (q.wave >= 0 && !waves_[size_t(q.wave)].loop_region) q.loop = false;
+        if (getenv("SI_SOUND_LOG") && q.wave >= 0)   // (testing)
+            fprintf(stderr, "cue %d: wave %d, %.1f s%s\n", k, q.wave, double(waves_[size_t(q.wave)].pcm.size()) / waves_[size_t(q.wave)].channels / waves_[size_t(q.wave)].rate, q.loop ? ", loops" : "");
     }
     return true;
 }
@@ -225,7 +232,20 @@ void Audio::feed(Voice& v) {
     SDL_PutAudioStreamData(v.s, st.data(), int(st.size() * sizeof(float)));
 }
 
+// 0x820021AC: four effect cues are played as music streams (0x820E4A00 -> 0x820E42C8 / 0x820E43D8), so
+// they take the music's place instead of sounding over it: the title / results jingle (32) and three more.
+// Like every music stream they loop (0x825401E8's loop byte is 1 for all): the title's jingle repeats
+// until a menu's music takes over.
+static int32_t music_for_cue(int32_t id) { return id == 27 ? 47 : id == 32 ? 48 : id == 78 ? 49 : id == 79 ? 50 : -1; }
+
 void Audio::play_effect(int32_t id, int32_t x, int32_t y) {
+    if (getenv("SI_SOUND_LOG")) fprintf(stderr, "sound: effect %d\n", id);   // (testing)
+    if (int32_t m = music_for_cue(id); m >= 0) {
+        music_stop();
+        music_select(m);
+        music_start();
+        return;
+    }
     (void)y;   // (0x820E4A00 takes it, but only the x pan reaches XACT)
     if (!dev_ || id < 0 || id >= int32_t(cues_.size()) || cues_[size_t(id)].wave < 0) return;
     const Cue& q = cues_[size_t(id)];
@@ -260,11 +280,14 @@ void Audio::play_effect(int32_t id, int32_t x, int32_t y) {
 }
 
 void Audio::stop_effects() {
+    if (getenv("SI_SOUND_LOG")) fprintf(stderr, "sound: stop effects\n");   // (testing)
     for (Voice& v : voices_)
         if (v.s) SDL_ClearAudioStream(v.s), v.cue = -1;
 }
 
 void Audio::stop_effect(int32_t id) {
+    if (getenv("SI_SOUND_LOG")) fprintf(stderr, "sound: stop effect %d\n", id);   // (testing)
+    if (music_for_cue(id) >= 0 && music_id_ == music_for_cue(id) && !song_on_) { music_stop(); return; }
     for (Voice& v : voices_)
         if (v.s && v.cue == id) SDL_ClearAudioStream(v.s), v.cue = -1;
 }
@@ -275,6 +298,7 @@ void Audio::music_select(int32_t id) {
 }
 
 void Audio::music_start(float volume) {
+    if (getenv("SI_SOUND_LOG")) fprintf(stderr, "sound: music start %d\n", music_id_);   // (testing)
     music_.reset();
     song_on_ = false;
     if (!dev_) return;
@@ -288,14 +312,16 @@ void Audio::music_start(float volume) {
     m->out = SDL_CreateAudioStream(&spec, &spec);
     if (!m->out || !SDL_BindAudioStream(dev_, m->out)) return;
     m->vol = t->vol * volume;
+    m->loop = !t->once;
     SDL_SetAudioStreamGain(m->out, m->vol * music_vol_);
     m->fill(0.5f);
     music_ = std::move(m);
 }
 
-void Audio::music_stop() { music_.reset(); music_paused_ = false; song_on_ = false; }
+void Audio::music_stop() { if (getenv("SI_SOUND_LOG")) fprintf(stderr, "sound: music stop\n");   music_.reset(); music_paused_ = false; song_on_ = false; }
 
 bool Audio::song_start(const std::string& path, bool loop) {
+    if (getenv("SI_SOUND_LOG")) fprintf(stderr, "sound: song start loop %d\n", int(loop));   // (testing)
     music_.reset();
     music_paused_ = false;
     song_on_ = false;

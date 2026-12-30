@@ -239,7 +239,7 @@ struct Loads : game::StageLoads {
         for (int32_t k = 0; k < n; k++) {
             uint32_t r = rec + 8 * uint32_t(k);
             if (r >= 0x82037D28u && r < 0x82037D48u) t->put(slot + k, a->map_tex, kFences[(r - 0x82037D28u) / 8]);
-            else if (r >= 0x82037D90u && r < 0x82037DC0u) t->put(slot + k, a->map_tex, kBosses[(r - 0x82037D90u) / 8]);
+            else if (r >= 0x82037D90u && r < 0x82037DC0u) t->put(slot + k, a->resident, kBosses[(r - 0x82037D90u) / 8]);   // the boss sheets are in texture_resident
         }
     }
 };
@@ -764,6 +764,16 @@ int main(int argc, char** argv) {
                 fin.frame.jumps.time_limit = menus.gen.out.time_limit;
             }
             struct CheckSys : game::StageFlowSystems {
+                game::Stage* st = nullptr;
+                // (the stage's scroll and layers, which the original's movers read through player +0x1B4)
+                void move_main_groups(game::EnemyContext& c) override {
+                    if (st) game::scroll_to_player(*st, *c.player);
+                    game::StageFlowSystems::move_main_groups(c);
+                }
+                void move_attached_groups(game::EnemyContext& c) override {
+                    game::StageFlowSystems::move_attached_groups(c);
+                    if (st) game::scroll_from_player(*st, *c.player);
+                }
                 void collide_player(game::EnemyContext& c) override {
                     if (getenv("SI_CHECK"))
                         for (size_t i = 0; i < c.groups->size(); i++) {
@@ -776,7 +786,16 @@ int main(int argc, char** argv) {
             } chk;
             chk.classic = &G.classic;
             chk.classic_stage = G.s.get();
+            chk.st = G.s.get();
             game::stage_frame(*G.s, G.c, fin, &chk);
+            if (getenv("SI_TEST_LIVES") && G.pl->lives_00 < 3) G.pl->lives_00 = 3;   // (testing: never runs out of ships)
+            if (const char* bl = getenv("SI_BOSS_LOG")) {   // (testing: type n's state, place and the scroll every 60 frames)
+                static long bf = 0;
+                if (++bf % 60 == 0)
+                    for (const game::EnemyGroup& g : *G.c.groups)
+                        if (g.type == int32_t(strtol(bl, nullptr, 16)))
+                            fprintf(stderr, "frame %ld: state %d x %d y %d hp %d drift %d\n", bf, g.f_cc[0], g.x[0] >> 8, g.y[0] >> 8, g.hp[0], G.s->wave_b[0]);
+            }
             if (getenv("SI_CHECK") && (raw.buttons || raw.lx || raw.ly)) {
                 static int shown = 0;
                 if (shown++ < 3) fprintf(stderr, "pad: buttons %04x lx %d ly %d lt %d rt %d\n", raw.buttons, raw.lx, raw.ly, raw.lt, raw.rt);
@@ -811,8 +830,10 @@ int main(int argc, char** argv) {
             // 3 game over; 5 the last stage's ending
             case 1: case 2: {   // 0x8221B260: the clear's sound, then the results (scene 7)
                 if (direct) { start(stage < 75 ? ++stage : stage, 1); break; }
-                audio.music_stop();
-                audio.play_effect(0x20, 213, 120);
+                // 2: the sounds and the music stop (0x82219860), then the jingle. 1 (after the boss's
+                // blasts): nothing stops, and the jingle only if the blasts did not play it (+0x3C28 set)
+                if (G.s->next_game_34 == 2) audio.stop_effects(), audio.music_stop(), audio.play_effect(0x20, 213, 120);
+                else if (G.ex->end_3c28 != 0) audio.play_effect(0x20, 213, 120);
                 menus.g.set32(0x968, stage);
                 menus.results.score = G.sc->score;
                 menus.results.total = G.sc->score2;

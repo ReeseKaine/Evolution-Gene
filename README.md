@@ -9,7 +9,8 @@ folder out of it. No keys are needed: that part of the package isn't encrypted.
 
 ## Playing
 
-Download a release, start `Evolution-Gene.exe` and pick your copy of the game.
+Download a release (Windows: `Evolution-Gene-v<version>-Windows.zip`, Linux: `Evolution-Gene-v<version>-Linux.tar.gz`),
+start `Evolution-Gene.exe` (Linux: `./evolution-gene`) and pick your copy of the game.
 The release's README.txt covers the controls, Music Mode (your own music files) and the save file.
 
 ## Made with A.I.

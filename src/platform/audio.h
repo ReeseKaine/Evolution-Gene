@@ -42,7 +42,7 @@ public:
     void update();                       // each frame: keeps the music and the loops fed
 
 private:
-    struct Wave { std::vector<float> pcm; int32_t rate = 44100, channels = 1; };
+    struct Wave { std::vector<float> pcm; int32_t rate = 44100, channels = 1; bool loop_region = false; };
     struct Cue { int32_t wave = -1; float gain = 1; bool loop = false; int32_t limit = 1; };
     struct Voice { SDL_AudioStream* s = nullptr; int32_t cue = -1, rate = 0, channels = 0; float pan = 0; uint64_t start = 0; };
     struct Music;
